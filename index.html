@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>思考変容ライブラリ - AI武装化版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .flip-card { background-color: transparent; perspective: 1000px; min-height: 350px; }
+        .flip-card-inner { position: relative; width: 100%; height: 100%; text-align: center; transition: transform 0.6s; transform-style: preserve-3d; cursor: pointer; }
+        .flip-card.active .flip-card-inner { transform: rotateY(180deg); }
+        .flip-card-front, .flip-card-back { position: absolute; width: 100%; height: 100%; -webkit-backface-visibility: hidden; backface-visibility: hidden; border-radius: 1rem; display: flex; flex-direction: column; justify-content: flex-start; padding: 1.5rem; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); overflow-y: auto; }
+        .flip-card-front { background-color: #ffffff; color: #1e3a8a; border: 2px solid #1e3a8a; }
+        .flip-card-back { background-color: #f8fafc; transform: rotateY(180deg); text-align: left; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen p-4 md:p-8">
+    <header class="max-w-6xl mx-auto mb-10 text-center">
+        <h1 class="text-4xl font-bold text-slate-800 mb-2">思考変容ライブラリ</h1>
+        <p class="text-slate-600">あなたの知見を武器化する。カードをタップして思考をアップデート。</p>
+    </header>
+
+    <!-- 検索・フィルターエリア -->
+    <div class="max-w-6xl mx-auto mb-12 px-4 md:px-6">
+        <div class="bg-white rounded-2xl shadow-lg p-6 md:p-8 space-y-6">
+            <!-- 検索窓 -->
+            <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <svg class="h-6 w-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                </div>
+                <input 
+                    type="text" 
+                    id="searchInput" 
+                    placeholder="カードを検索..." 
+                    class="w-full pl-12 pr-4 py-4 md:py-5 text-base md:text-lg border-2 border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-slate-50 hover:bg-white"
+                >
+            </div>
+            
+            <!-- 表示形式切り替えボタン -->
+            <div class="flex gap-3">
+                <button 
+                    id="cardViewBtn" 
+                    class="flex-1 py-4 px-6 text-base md:text-lg font-semibold rounded-xl transition-all duration-200 bg-blue-600 text-white shadow-md hover:bg-blue-700 active:bg-blue-800"
+                >
+                    カード形式
+                </button>
+                <button 
+                    id="compareViewBtn" 
+                    class="flex-1 py-4 px-6 text-base md:text-lg font-semibold rounded-xl transition-all duration-200 bg-slate-200 text-slate-600 hover:bg-slate-300 active:bg-slate-400"
+                >
+                    比較形式
+                </button>
+            </div>
+            
+            <!-- カテゴリ選択 -->
+            <div class="relative">
+                <label for="categoryFilter" class="block text-sm font-semibold text-slate-700 mb-3">
+                    カテゴリで絞り込む
+                </label>
+                <div class="relative">
+                    <select 
+                        id="categoryFilter" 
+                        class="w-full appearance-none pl-4 pr-12 py-4 md:py-5 text-base md:text-lg border-2 border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-slate-50 hover:bg-white cursor-pointer"
+                    >
+                        <option value="">すべてのカテゴリ</option>
+                        <!-- カテゴリオプションはJavaScriptで動的に追加可能 -->
+                    </select>
+                    <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+                        <svg class="h-6 w-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <main id="card-container" class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <!-- カードはJavaScriptで自動生成されます -->
+    </main>
+
+    <script>
+        // グローバル変数：CSVデータと現在の表示形式を保持
+        let csvData = [];
+        let currentViewMode = 'card';
+        
+        // CSVファイルを読み込んでカードを生成
+        async function loadCSVAndGenerateCards() {
+            try {
+                const response = await fetch('data.csv');
+                const csvText = await response.text();
+                
+                // CSVをパース（改行コードを統一）
+                const normalizedText = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                const lines = normalizedText.split('\n').filter(line => line.trim());
+                
+                if (lines.length < 2) {
+                    throw new Error('CSVファイルにデータがありません');
+                }
+                
+                // データを保存
+                csvData = [];
+                
+                for (let i = 1; i < lines.length; i++) {
+                    const line = lines[i];
+                    if (!line.trim()) continue;
+                    
+                    // CSVの値をパース（カンマ区切り、ただし引用符内のカンマは考慮）
+                    const values = parseCSVLine(line);
+                    
+                    if (values.length >= 4) {
+                        const researchTheme = values[0].trim();
+                        const analysisResult = values[1].trim();
+                        const unlearningItem = values[2].trim();
+                        const newLearningItem = values[3].trim();
+                        
+                        // 空のデータはスキップ
+                        if (!researchTheme || !analysisResult || !unlearningItem || !newLearningItem) {
+                            continue;
+                        }
+                        
+                        // データを保存
+                        csvData.push({
+                            researchTheme,
+                            analysisResult,
+                            unlearningItem,
+                            newLearningItem
+                        });
+                    }
+                }
+                
+                // 現在の表示形式に応じてカードを生成
+                renderCards();
+            } catch (error) {
+                console.error('CSVファイルの読み込みエラー:', error);
+                document.getElementById('card-container').innerHTML = 
+                    '<p class="text-red-500 text-center">CSVファイルの読み込みに失敗しました。</p>';
+            }
+        }
+        
+        // CSV行をパース（カンマ区切り、引用符を考慮）
+        // 実際のCSVファイルは引用符なしで、最初の3つのカンマで4つのフィールドに分割
+        function parseCSVLine(line) {
+            const values = [];
+            let current = '';
+            let inQuotes = false;
+            let commaCount = 0;
+            
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                
+                if (char === '"') {
+                    inQuotes = !inQuotes;
+                    current += char;
+                } else if (char === ',' && !inQuotes) {
+                    commaCount++;
+                    if (commaCount <= 3) {
+                        values.push(current);
+                        current = '';
+                    } else {
+                        // 4つ目のカンマ以降は最後のフィールドに含める
+                        current += char;
+                    }
+                } else {
+                    current += char;
+                }
+            }
+            values.push(current); // 最後の値
+            
+            return values;
+        }
+        
+        // カード要素を生成
+        function createCard(researchTheme, analysisResult, unlearningItem, newLearningItem) {
+            const cardDiv = document.createElement('div');
+            cardDiv.className = 'flip-card';
+            // 検索用のデータ属性を追加（タイトル、分析、アンラーニング、新学習のすべてを検索対象に）
+            cardDiv.setAttribute('data-title', researchTheme.toLowerCase());
+            cardDiv.setAttribute('data-analysis', analysisResult.toLowerCase());
+            cardDiv.setAttribute('data-unlearning', unlearningItem.toLowerCase());
+            cardDiv.setAttribute('data-newlearning', newLearningItem.toLowerCase());
+            cardDiv.onclick = function() {
+                this.classList.toggle('active');
+            };
+            
+            cardDiv.innerHTML = `
+                <div class="flip-card-inner">
+                    <div class="flip-card-front">
+                        <span class="text-xs font-bold text-slate-400 mb-2">リサーチテーマ</span>
+                        <p class="text-lg font-bold mb-3">${escapeHtml(researchTheme)}</p>
+                        <div class="mt-2">
+                            <p class="text-xs font-bold text-slate-500 mb-1">分析結果</p>
+                            <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(analysisResult)}</p>
+                        </div>
+                    </div>
+                    <div class="flip-card-back">
+                        <div class="bg-red-50 p-4 rounded-lg mb-4 border-l-4 border-red-500">
+                            <p class="text-xs font-bold text-red-600 mb-1">手放す思考（Unlearn）</p>
+                            <p class="text-sm text-slate-700">${escapeHtml(unlearningItem)}</p>
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                            <p class="text-xs font-bold text-blue-600 mb-1">新しい行動（New Learning）</p>
+                            <p class="text-sm text-slate-700">${escapeHtml(newLearningItem)}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            return cardDiv;
+        }
+        
+        // HTMLエスケープ
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // カードを描画する関数（表示形式に応じて切り替え）
+        function renderCards() {
+            const cardContainer = document.getElementById('card-container');
+            cardContainer.innerHTML = ''; // 既存のコンテンツをクリア
+            
+            if (currentViewMode === 'card') {
+                // カード形式で表示
+                cardContainer.className = 'max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8';
+                csvData.forEach(data => {
+                    const card = createCard(data.researchTheme, data.analysisResult, data.unlearningItem, data.newLearningItem);
+                    cardContainer.appendChild(card);
+                });
+            } else {
+                // 比較形式で表示
+                cardContainer.className = 'max-w-6xl mx-auto space-y-8';
+                csvData.forEach(data => {
+                    const compareCard = createCompareCard(data.researchTheme, data.unlearningItem, data.newLearningItem);
+                    cardContainer.appendChild(compareCard);
+                });
+            }
+            
+            // フィルタリングを再適用
+            filterData();
+        }
+        
+        // 比較形式のカードを生成
+        function createCompareCard(researchTheme, unlearningItem, newLearningItem) {
+            const compareDiv = document.createElement('div');
+            compareDiv.className = 'compare-card';
+            // 検索用のデータ属性を追加
+            compareDiv.setAttribute('data-title', researchTheme.toLowerCase());
+            compareDiv.setAttribute('data-analysis', '');
+            compareDiv.setAttribute('data-unlearning', unlearningItem.toLowerCase());
+            compareDiv.setAttribute('data-newlearning', newLearningItem.toLowerCase());
+            
+            compareDiv.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-lg p-6 md:p-8">
+                    <h3 class="text-xl font-bold text-slate-800 mb-6 text-center">${escapeHtml(researchTheme)}</h3>
+                    <div class="flex flex-col md:flex-row items-stretch gap-4 md:gap-6">
+                        <!-- 左側：これまでの思考 -->
+                        <div class="flex-1 bg-red-50 p-6 rounded-xl border-l-4 border-red-500">
+                            <p class="text-sm font-bold text-red-600 mb-3">これまでの思考（C）</p>
+                            <p class="text-base text-slate-700 leading-relaxed">${escapeHtml(unlearningItem)}</p>
+                        </div>
+                        
+                        <!-- 中央：矢印 -->
+                        <div class="flex items-center justify-center md:flex-col">
+                            <svg class="w-12 h-12 md:w-16 md:h-16 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                            </svg>
+                        </div>
+                        
+                        <!-- 右側：これからの思考 -->
+                        <div class="flex-1 bg-blue-50 p-6 rounded-xl border-l-4 border-blue-500">
+                            <p class="text-sm font-bold text-blue-600 mb-3">これからの思考（D）</p>
+                            <p class="text-base text-slate-700 leading-relaxed">${escapeHtml(newLearningItem)}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            return compareDiv;
+        }
+        
+        // カードをフィルタリングする関数（リアルタイム検索）
+        // 検索窓（searchInput）とカテゴリ選択（categoryFilter）の入力に連動して、カードをリアルタイムで絞り込む
+        function filterData() {
+            const searchInput = document.getElementById('searchInput');
+            const categoryFilter = document.getElementById('categoryFilter');
+            const cardContainer = document.getElementById('card-container');
+            
+            // カード形式と比較形式の両方に対応
+            const cards = cardContainer.querySelectorAll('.flip-card, .compare-card');
+            
+            const searchText = searchInput.value.toLowerCase().trim();
+            const selectedCategory = categoryFilter.value;
+            
+            cards.forEach(card => {
+                // 検索対象：タイトル、分析（B）、アンラーニング（C）、新学習（D）のすべて
+                const title = card.getAttribute('data-title') || '';
+                const analysis = card.getAttribute('data-analysis') || '';
+                const unlearning = card.getAttribute('data-unlearning') || '';
+                const newlearning = card.getAttribute('data-newlearning') || '';
+                const cardCategory = card.getAttribute('data-category') || '';
+                
+                // 検索テキストでフィルタリング（タイトル、分析、アンラーニング、新学習のいずれかに一致）
+                let matchesSearch = true;
+                if (searchText !== '') {
+                    matchesSearch = title.includes(searchText) || 
+                                   analysis.includes(searchText) || 
+                                   unlearning.includes(searchText) || 
+                                   newlearning.includes(searchText);
+                }
+                
+                // カテゴリでフィルタリング
+                const matchesCategory = selectedCategory === '' || cardCategory === selectedCategory;
+                
+                // 両方の条件を満たす場合のみ表示
+                if (matchesSearch && matchesCategory) {
+                    card.style.display = '';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+        
+        // 表示形式の切り替え関数
+        function switchViewMode(mode) {
+            const cardViewBtn = document.getElementById('cardViewBtn');
+            const compareViewBtn = document.getElementById('compareViewBtn');
+            
+            // 現在の表示形式を更新
+            currentViewMode = mode;
+            
+            if (mode === 'card') {
+                // カード形式がアクティブ
+                cardViewBtn.className = 'flex-1 py-4 px-6 text-base md:text-lg font-semibold rounded-xl transition-all duration-200 bg-blue-600 text-white shadow-md hover:bg-blue-700 active:bg-blue-800';
+                compareViewBtn.className = 'flex-1 py-4 px-6 text-base md:text-lg font-semibold rounded-xl transition-all duration-200 bg-slate-200 text-slate-600 hover:bg-slate-300 active:bg-slate-400';
+            } else {
+                // 比較形式がアクティブ
+                cardViewBtn.className = 'flex-1 py-4 px-6 text-base md:text-lg font-semibold rounded-xl transition-all duration-200 bg-slate-200 text-slate-600 hover:bg-slate-300 active:bg-slate-400';
+                compareViewBtn.className = 'flex-1 py-4 px-6 text-base md:text-lg font-semibold rounded-xl transition-all duration-200 bg-blue-600 text-white shadow-md hover:bg-blue-700 active:bg-blue-800';
+            }
+            
+            // カードを再描画
+            renderCards();
+        }
+        
+        // ページ読み込み時にCSVを読み込む
+        window.addEventListener('DOMContentLoaded', async () => {
+            // ファイル名 data.csv を読み込む
+            await loadCSVAndGenerateCards();
+            
+            // イベントリスナーを追加（CSV読み込み完了後）
+            const searchInput = document.getElementById('searchInput');
+            const categoryFilter = document.getElementById('categoryFilter');
+            const cardViewBtn = document.getElementById('cardViewBtn');
+            const compareViewBtn = document.getElementById('compareViewBtn');
+            
+            // 検索窓の入力イベント（リアルタイム検索：文字を打つたびに実行）
+            searchInput.addEventListener('input', filterData);
+            
+            // カテゴリ選択の変更イベント
+            categoryFilter.addEventListener('change', filterData);
+            
+            // 表示形式切り替えボタンのイベント
+            cardViewBtn.addEventListener('click', () => switchViewMode('card'));
+            compareViewBtn.addEventListener('click', () => switchViewMode('compare'));
+        });
+    </script>
+</body>
+</html>
+
